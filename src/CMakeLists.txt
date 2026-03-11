@@ -948,6 +948,12 @@ target_link_libraries(${LIBRARY_PROJECT}
         twitch-eventsub-ws
         BoostCertify
         )
+		
+# Qt6: provide QTextCodec via Qt 5 compatibility module
+if ("${MAJOR_QT_VERSION}" STREQUAL "6")
+    target_link_libraries(${LIBRARY_PROJECT} PUBLIC Qt6::Core5Compat)
+endif()
+
 if (CHATTERINO_PLUGINS)
     target_link_libraries(${LIBRARY_PROJECT} PUBLIC lua sol2::sol2)
 endif()

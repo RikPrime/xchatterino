@@ -233,6 +233,29 @@ void LoggingChannel::addMessage(const MessagePtr &message,
             messageText = message->localizedName + " " + message->loginName +
                           ": " + message->messageText;
         }
+		
+        // Message format: [NEW][@][S12][b5000][g25] (#RRGGBB) <id#userID> Name: message
+        const QString prefix = message->irlBadgePrefix.isEmpty()
+                                   ? QString()
+                                   : (message->irlBadgePrefix + " ");
+
+        const QString namePart =
+            message->localizedName.isEmpty()
+                ? message->loginName
+                : (message->localizedName + " " + message->loginName);
+
+        QString extra;
+        if (message->usernameColor.isValid())
+        {
+            extra += " (" + message->usernameColor.name(QColor::HexRgb).toUpper() + ")";
+        }
+        if (!message->userID.isEmpty())
+        {
+            extra += " <id#" + message->userID + ">";
+        }
+
+        messageText = prefix + extra + namePart + ": " + message->messageText;
+
     }
 
     if ((message->flags.has(MessageFlag::ReplyMessage) &&

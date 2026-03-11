@@ -34,7 +34,9 @@ void appendTwitchEmoteOccurrences(const QString &emote,
         return;
     }
 
-    auto id = EmoteId{parameters.at(0)};
+    //auto id = EmoteId{parameters.at(0)};
+    const QString twitchId = parameters.at(0);
+    auto id = EmoteId{twitchId};
 
     auto occurrences = parameters.at(1).split(',');
 
@@ -76,6 +78,7 @@ void appendTwitchEmoteOccurrences(const QString &emote,
             end,
             app->getEmotes()->getTwitchEmotes()->getOrCreateEmote(id, name),
             name,
+			twitchId,
         };
         if (emoteOccurrence.ptr == nullptr)
         {

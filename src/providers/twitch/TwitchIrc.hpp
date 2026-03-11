@@ -15,11 +15,14 @@ struct TwitchEmoteOccurrence {
     int end;
     EmotePtr ptr;
     EmoteName name;
+	QString twitchId;  // Twitch emote ID from IRC tag
 
     bool operator==(const TwitchEmoteOccurrence &other) const
     {
-        return std::tie(this->start, this->end, this->ptr, this->name) ==
-               std::tie(other.start, other.end, other.ptr, other.name);
+        //return std::tie(this->start, this->end, this->ptr, this->name) ==
+        //       std::tie(other.start, other.end, other.ptr, other.name);
+        return std::tie(this->start, this->end, this->ptr, this->name, this->twitchId) ==
+               std::tie(other.start, other.end, other.ptr, other.name, other.twitchId);
     }
 };
 

@@ -877,6 +877,12 @@ target_link_libraries(${LIBRARY_PROJECT}
         twitch-eventsub-ws
         BoostCertify
         )
+		
+# Qt6: provide QTextCodec via Qt 5 compatibility module
+if ("${MAJOR_QT_VERSION}" STREQUAL "6")
+    target_link_libraries(${LIBRARY_PROJECT} PUBLIC Qt6::Core5Compat)
+endif()
+
 if (CHATTERINO_PLUGINS)
     target_link_libraries(${LIBRARY_PROJECT} PUBLIC lua sol2::sol2)
 endif()
@@ -1166,7 +1172,10 @@ target_link_libraries(${LIBRARY_PROJECT}
         OpenSSL::Crypto
         )
 
-target_include_directories(${LIBRARY_PROJECT} PUBLIC ${RapidJSON_INCLUDE_DIRS})
+#target_include_directories(${LIBRARY_PROJECT} PUBLIC ${RapidJSON_INCLUDE_DIRS})
+if (DEFINED RapidJSON_INCLUDE_DIRS)
+    target_include_directories(${LIBRARY_PROJECT} PUBLIC ${RapidJSON_INCLUDE_DIRS})
+endif()
 
 if (LIBRT)
     target_link_libraries(${LIBRARY_PROJECT}

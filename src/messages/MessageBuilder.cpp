@@ -52,6 +52,8 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QFileInfo>
+#include <QMap>
+#include <QStringList>
 #include <QStringBuilder>
 #include <QTimeZone>
 
@@ -90,6 +92,121 @@ const std::unordered_map<QString, HypeChatPaidLevel> HYPE_CHAT_PAID_LEVEL{
     {u"SEVEN"_s, {2h, 7}},   {u"EIGHT"_s, {3h, 8}},
     {u"NINE"_s, {4h, 9}},    {u"TEN"_s, {5h, 10}},
 };
+
+// Parse Twitch IRC badges tag: "name/version,name/version,..."
+static QMap<QString, QString> parseBadgesTag(const QString &badgesTag)
+{
+    QMap<QString, QString> out;
+    for (const auto &entry : badgesTag.split(',', Qt::SkipEmptyParts))
+    {
+        const int slash = entry.indexOf('/');
+        if (slash <= 0)
+            continue;
+        out.insert(entry.left(slash), entry.mid(slash + 1));
+    }
+    return out;
+}
+
+// Build bracketed badge prefix from Twitch IRC tags.
+// Mapping:
+// [~] broadcaster
+// [!] lead moderator
+// [@] moderator
+// [G] global moderator
+// [&] staff
+// [A] admin
+// [+] vip
+// [^] founder
+// [S12] subscriber months (badge-info subscriber/12)
+// [P] prime/premium
+// [U] turbo
+// [B] verified bot
+// [b5000] bits tier (badges bits/5000)
+// [g25] sub-gifter tier (badges sub-gifter/25)
+// [R] artist-badge
+// [NEW] first-time chatter (first-msg=1)
+template <typename TagsT>
+static QString buildIrlBadgePrefixFromTags(const TagsT &tags)
+{
+    QStringList out;
+
+    // Shared Chat source marker:
+    // Only display [SRC<source-room-id>] when the message originated from another room
+    // (source-room-id exists and differs from the current room-id)
+    const QString sourceRoomId = tags.value("source-room-id").toString();
+    const QString roomId = tags.value("room-id").toString();
+    if (!sourceRoomId.isEmpty() && !roomId.isEmpty() && sourceRoomId != roomId)
+    {
+        out << ("[SRC" + sourceRoomId + "]");
+    }
+
+    // First-time chatter in this channel
+    if (tags.contains("first-msg") && tags.value("first-msg").toString() == "1")
+    {
+        out << "[NEW]";
+    }
+
+    const auto badges = parseBadgesTag(tags.value("badges").toString());
+
+    // subscriber months from badge-info: "subscriber/12"
+    QString subMonths;
+    for (const auto &entry :
+         tags.value("badge-info").toString().split(',', Qt::SkipEmptyParts))
+    {
+        const int slash = entry.indexOf('/');
+        if (slash <= 0)
+            continue;
+        const QString name = entry.left(slash);
+        const QString val = entry.mid(slash + 1);
+        if (name == "subscriber" && !val.isEmpty())
+        {
+            subMonths = val;
+            break;
+        }
+    }
+
+    // Authority / platform
+    if (badges.contains("staff"))      out << "[&]";
+    if (badges.contains("admin"))      out << "[A]";
+    if (badges.contains("global_mod")) out << "[G]";
+
+    // Channel ownership
+    if (badges.contains("broadcaster")) out << "[~]";
+
+    // Moderation (prefer lead mod over mod)
+    if (badges.contains("lead_moderator")) out << "[!]";
+    else if (badges.contains("moderator")) out << "[@]";
+
+    // Identity / system
+    if (badges.contains("verified_bot")) out << "[B]";
+
+    // Perks
+    if (badges.contains("vip"))          out << "[+]";
+    if (badges.contains("founder"))      out << "[^]";
+    if (badges.contains("premium"))      out << "[P]";
+    if (badges.contains("turbo"))        out << "[U]";
+    if (badges.contains("artist-badge")) out << "[R]";
+
+    // Support
+    if (badges.contains("subscriber"))
+    {
+        if (!subMonths.isEmpty()) out << "[S" + subMonths + "]";
+        else                      out << "[S]";
+    }
+    if (badges.contains("bits"))
+    {
+        const auto bits = badges.value("bits");
+        if (!bits.isEmpty()) out << "[b" + bits + "]";
+    }
+    if (badges.contains("sub-gifter"))
+    {
+        const auto gifted = badges.value("sub-gifter");
+        if (!gifted.isEmpty()) out << "[g" + gifted + "]";
+        else                   out << "[g]";
+    }
+
+    return out.join("");
+}
 
 QString formatUpdatedEmoteList(const QString &platform,
                                const std::vector<QString> &emoteNames,
@@ -368,6 +485,40 @@ bool doesWordContainATwitchEmote(
     }
 
     return true;
+}
+
+// Append native Twitch emote IDs to the plain-text message content for logging.
+// Format: EmoteName<t:ID> (e.g. Kappa<t:25>)
+static QString addTwitchEmoteIdsToContentForLogs(
+    const QString &content, const std::vector<TwitchEmoteOccurrence> &twitchEmotes)
+{
+    if (content.isEmpty() || twitchEmotes.empty())
+    {
+        return content;
+    }
+
+    QString out = content;
+
+    // Insert from back to front so indices remain valid.
+    // NOTE: In TwitchEmoteOccurrence::end is inclusive, so we insert at end + 1.
+    for (auto it = twitchEmotes.rbegin(); it != twitchEmotes.rend(); ++it)
+    {
+        const auto &occ = *it;
+        if (occ.twitchId.isEmpty())
+        {
+            continue;
+        }
+
+        const int insertPos = occ.end + 1;
+        if (insertPos < 0 || insertPos > out.size())
+       {
+            continue;
+        }
+
+        out.insert(insertPos, u"<t:%1>"_s.arg(occ.twitchId));
+    }
+
+    return out;
 }
 
 EmotePtr makeSharedChatBadge(const QString &sourceName,
@@ -1577,6 +1728,9 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder->flags.set(MessageFlag::FirstMessage);
     }
 
+	// Precompute IRL-style badge prefix for logs
+    builder->irlBadgePrefix = buildIrlBadgePrefixFromTags(tags);
+
     if (tags.contains("pinned-chat-paid-amount"))
     {
         builder->flags.set(MessageFlag::ElevatedMessage);
@@ -1659,7 +1813,8 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
     QString stylizedUsername =
         stylizeUsername(builder->loginName, builder.message());
 
-    builder->messageText = content;
+    // For logs: append native Twitch emote IDs like Kappa<t:25>
+    builder->messageText = addTwitchEmoteIdsToContentForLogs(content, twitchEmotes);
     builder->searchText = stylizedUsername + " " + builder->localizedName +
                           " " + builder->loginName + ": " + content + " " +
                           builder->searchText;

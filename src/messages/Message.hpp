@@ -52,6 +52,10 @@ struct Message {
     QString userID;
     QString timeoutUser;
     QString channelName;
+	
+	// Precomputed IRL-style badge prefix for logs, Format: "[NEW][@][S12][b5000][g25]"
+    QString irlBadgePrefix;
+	
     QColor usernameColor;
     QDateTime serverReceivedTime;
     std::vector<Badge> badges;

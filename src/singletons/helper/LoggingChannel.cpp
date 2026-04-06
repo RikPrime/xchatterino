@@ -247,11 +247,11 @@ void LoggingChannel::addMessage(const MessagePtr &message,
         QString extra;
         if (message->usernameColor.isValid())
         {
-            extra += " (" + message->usernameColor.name(QColor::HexRgb).toUpper() + ")";
+            extra += "(" + message->usernameColor.name(QColor::HexRgb).toUpper() + ") ";
         }
         if (!message->userID.isEmpty())
         {
-            extra += " <id#" + message->userID + ">";
+            extra += "<id#" + message->userID + "> ";
         }
 
         messageText = prefix + extra + namePart + ": " + message->messageText;

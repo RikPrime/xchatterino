@@ -19,7 +19,7 @@ Version::Version()
     , isNightly_(CHATTERINO_NIGHTLY_BUILD == 1)
 {
     this->fullVersion_ = "xChatterino ";
-    if (this->isNightly())
+    if (Modes::instance().isNightly)
     {
         this->fullVersion_ += "Nightly ";
     }

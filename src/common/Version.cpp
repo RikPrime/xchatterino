@@ -26,7 +26,7 @@ Version::Version()
 
     this->fullVersion_ += this->version_;
 
-    this->fullVersion_ += "-x.1";
+    this->fullVersion_ += "-x.2";
 
 #ifndef NDEBUG
     this->fullVersion_ += " DEBUG";

@@ -60,6 +60,7 @@
 #include <QDebug>
 #include <QFileInfo>
 #include <QMap>
+#include <QSet>
 #include <QStringList>
 #include <QStringBuilder>
 #include <QTimeZone>
@@ -86,7 +87,6 @@ const QRegularExpression mentionRegex("^@" + regexHelpString);
 const QRegularExpression allUsernamesMentionRegex("^" + regexHelpString);
 
 const QRegularExpression SPACE_REGEX("\\s");
-
 struct HypeChatPaidLevel {
     std::chrono::seconds duration;
     uint8_t numeric;
@@ -114,6 +114,673 @@ static QMap<QString, QString> parseBadgesTag(const QString &badgesTag)
     return out;
 }
 
+using BadgeVersionMap = QMap<QString, QString>;
+using BadgeCatalogMap = QMap<QString, BadgeVersionMap>;
+
+static QString explicitBadgeToken(const QString &set, const QString &version)
+{
+    if (set == u"bits-leader"_s)
+    {
+        return u"bL"_s + version;
+    }
+    if (set == u"clips-leader"_s)
+    {
+        return u"cL"_s + version;
+    }
+    if (set == u"sub-gift-leader"_s)
+    {
+        return u"gL"_s + version;
+    }
+    if (set == u"predictions"_s)
+    {
+        const auto parts = version.split('-');
+        if (parts.size() == 2)
+        {
+            const auto prefix = parts.at(0) == u"blue"_s  ? u"PB"_s
+                                : parts.at(0) == u"gray"_s ? u"PG"_s
+                                                             : u"PP"_s;
+            return prefix + parts.at(1);
+        }
+    }
+    if (set == u"moments"_s)
+    {
+        return u"MO"_s + version;
+    }
+    if (set == u"social-sharing"_s)
+    {
+        return u"SM"_s + version;
+    }
+    if (set == u"power-rangers"_s)
+    {
+        if (version == u"0"_s)
+        {
+            return u"BKR"_s;
+        }
+        if (version == u"1"_s)
+        {
+            return u"BLR"_s;
+        }
+        if (version == u"2"_s)
+        {
+            return u"GRR"_s;
+        }
+        if (version == u"3"_s)
+        {
+            return u"PKR"_s;
+        }
+        if (version == u"4"_s)
+        {
+            return u"RDR"_s;
+        }
+        if (version == u"5"_s)
+        {
+            return u"WHR"_s;
+        }
+        if (version == u"6"_s)
+        {
+            return u"YLR"_s;
+        }
+    }
+    if (set == u"warcraft"_s)
+    {
+        if (version == u"alliance"_s)
+        {
+            return u"WA"_s;
+        }
+        if (version == u"horde"_s)
+        {
+            return u"WH"_s;
+        }
+    }
+    if (set == u"hype-train"_s)
+    {
+        if (version == u"1"_s)
+        {
+            return u"CHTC"_s;
+        }
+        if (version == u"2"_s)
+        {
+            return u"FHTC"_s;
+        }
+    }
+
+    static const QMap<QString, QString> setOverrides{
+        {u"ambassador"_s, u"AM"_s},
+        {u"artist-badge"_s, u"R"_s},
+        {u"bot-badge"_s, u"B"_s},
+        {u"broadcaster"_s, u"~"_s},
+        {u"global_mod"_s, u"G"_s},
+        {u"lead_moderator"_s, u"!"_s},
+        {u"moderator"_s, u"@"_s},
+        {u"partner"_s, u"PA"_s},
+        {u"premium"_s, u"P"_s},
+        {u"staff"_s, u"&"_s},
+        {u"twitchbot"_s, u"A@"_s},
+        {u"verified_bot"_s, u"VB"_s},
+    };
+
+    auto it = setOverrides.find(set);
+    if (it != setOverrides.end())
+    {
+        return it.value();
+    }
+
+    static const BadgeCatalogMap explicitCatalog{
+        {u"1979-revolution_1"_s, {
+            {u"1"_s, u"79R"_s},
+        }},
+        {u"60-seconds_1"_s, {
+            {u"1"_s, u"60S"_s},
+        }},
+        {u"60-seconds_2"_s, {
+            {u"1"_s, u"60S2"_s},
+        }},
+        {u"60-seconds_3"_s, {
+            {u"1"_s, u"60S3"_s},
+        }},
+        {u"alone"_s, {
+            {u"1"_s, u"ALON"_s},
+        }},
+        {u"anomaly-2_1"_s, {
+            {u"1"_s, u"A2"_s},
+        }},
+        {u"anomaly-warzone-earth_1"_s, {
+            {u"1"_s, u"AWE"_s},
+        }},
+        {u"anonymous-cheerer"_s, {
+            {u"1"_s, u"AC"_s},
+        }},
+        {u"arcane-season-2-premiere"_s, {
+            {u"1"_s, u"AS2P"_s},
+        }},
+        {u"arc-raiders-launch-2025"_s, {
+            {u"1"_s, u"ARRL25"_s},
+        }},
+        {u"axiom-verge_1"_s, {
+            {u"1"_s, u"AV"_s},
+        }},
+        {u"battlechefbrigade_1"_s, {
+            {u"1"_s, u"BCB"_s},
+        }},
+        {u"battlechefbrigade_2"_s, {
+            {u"1"_s, u"BCB2"_s},
+        }},
+        {u"battlechefbrigade_3"_s, {
+            {u"1"_s, u"BCB3"_s},
+        }},
+        {u"battlefield-6"_s, {
+            {u"1"_s, u"B6"_s},
+        }},
+        {u"battlerite_1"_s, {
+            {u"1"_s, u"BATT"_s},
+        }},
+        {u"bits-charity"_s, {
+            {u"1"_s, u"DRC18"_s},
+        }},
+        {u"black-ops-7-global-launch"_s, {
+            {u"1"_s, u"BO7GL"_s},
+        }},
+        {u"borderlands-4-badge---ripper"_s, {
+            {u"1"_s, u"B4R"_s},
+        }},
+        {u"borderlands-4-badge---vault-symbol"_s, {
+            {u"1"_s, u"B4VS"_s},
+        }},
+        {u"brawlhalla_1"_s, {
+            {u"1"_s, u"BRAW"_s},
+        }},
+        {u"broken-age_1"_s, {
+            {u"1"_s, u"BA"_s},
+        }},
+        {u"bubsy-the-woolies_1"_s, {
+            {u"1"_s, u"BWSB"_s},
+        }},
+        {u"chatter-cs-go-2022"_s, {
+            {u"1"_s, u"CSGWB2"_s},
+        }},
+        {u"clip-champ"_s, {
+            {u"1"_s, u"PC"_s},
+        }},
+        {u"clip-the-halls"_s, {
+            {u"1"_s, u"CLH"_s},
+        }},
+        {u"creator-cs-go-2022"_s, {
+            {u"1"_s, u"CSG221"_s},
+        }},
+        {u"cuphead_1"_s, {
+            {u"1"_s, u"CUPH"_s},
+        }},
+        {u"darkest-dungeon_1"_s, {
+            {u"1"_s, u"DD"_s},
+        }},
+        {u"deceit_1"_s, {
+            {u"1"_s, u"DECE"_s},
+        }},
+        {u"destiny-2-final-shape-raid-race"_s, {
+            {u"1"_s, u"D2FSRR"_s},
+        }},
+        {u"destiny-2-the-final-shape-streamer"_s, {
+            {u"1"_s, u"D2FSS"_s},
+        }},
+        {u"devilian_1"_s, {
+            {u"1"_s, u"DEVI"_s},
+        }},
+        {u"devil-may-cry-hd_1"_s, {
+            {u"1"_s, u"DMCHC"_s},
+        }},
+        {u"devil-may-cry-hd_2"_s, {
+            {u"1"_s, u"DMCHC2"_s},
+        }},
+        {u"devil-may-cry-hd_3"_s, {
+            {u"1"_s, u"DMCHC3"_s},
+        }},
+        {u"devil-may-cry-hd_4"_s, {
+            {u"1"_s, u"DMCHC4"_s},
+        }},
+        {u"dragonscimmy"_s, {
+            {u"1"_s, u"DRAG"_s},
+        }},
+        {u"dreamcon-2024"_s, {
+            {u"1"_s, u"DC24"_s},
+        }},
+        {u"duelyst_1"_s, {
+            {u"1"_s, u"DUEL"_s},
+        }},
+        {u"duelyst_2"_s, {
+            {u"1"_s, u"DUEL2"_s},
+        }},
+        {u"duelyst_3"_s, {
+            {u"1"_s, u"DUEL3"_s},
+        }},
+        {u"duelyst_4"_s, {
+            {u"1"_s, u"DUEL4"_s},
+        }},
+        {u"duelyst_5"_s, {
+            {u"1"_s, u"DUEL5"_s},
+        }},
+        {u"duelyst_6"_s, {
+            {u"1"_s, u"DUEL6"_s},
+        }},
+        {u"duelyst_7"_s, {
+            {u"1"_s, u"DUEL7"_s},
+        }},
+        {u"elden-ring-recluse"_s, {
+            {u"1"_s, u"ERSR"_s},
+        }},
+        {u"elden-ring-wylder"_s, {
+            {u"1"_s, u"ERNCW"_s},
+        }},
+        {u"enter-the-gungeon_1"_s, {
+            {u"1"_s, u"EG"_s},
+        }},
+        {u"eso_1"_s, {
+            {u"1"_s, u"ESO"_s},
+        }},
+        {u"evo-2025"_s, {
+            {u"1"_s, u"EV25"_s},
+        }},
+        {u"extension"_s, {
+            {u"1"_s, u"EXTE"_s},
+        }},
+        {u"firewatch_1"_s, {
+            {u"1"_s, u"FIRE"_s},
+        }},
+        {u"fright-fest-2025"_s, {
+            {u"1"_s, u"FF25"_s},
+        }},
+        {u"frog-lantern"_s, {
+            {u"1"_s, u"FRL"_s},
+        }},
+        {u"frozen-cortext_1"_s, {
+            {u"1"_s, u"FC"_s},
+        }},
+        {u"frozen-synapse_1"_s, {
+            {u"1"_s, u"FS"_s},
+        }},
+        {u"game-developer"_s, {
+            {u"1"_s, u"GAD"_s},
+        }},
+        {u"gamerduo"_s, {
+            {u"1"_s, u"GAME"_s},
+        }},
+        {u"gears-of-war-superfan-badge"_s, {
+            {u"1"_s, u"GWS"_s},
+        }},
+        {u"getting-over-it_1"_s, {
+            {u"1"_s, u"GOI"_s},
+        }},
+        {u"getting-over-it_2"_s, {
+            {u"1"_s, u"GOI2"_s},
+        }},
+        {u"gingko-leaf"_s, {
+            {u"1"_s, u"GL"_s},
+        }},
+        {u"glhf-pledge"_s, {
+            {u"1"_s, u"GLP"_s},
+        }},
+        {u"glitchcon2020"_s, {
+            {u"1"_s, u"G20"_s},
+        }},
+        {u"gold-pixel-heart"_s, {
+            {u"1"_s, u"GOPH"_s},
+        }},
+        {u"gold-pixel-heart---together-for-good-24"_s, {
+            {u"1"_s, u"GOPHTG"_s},
+        }},
+        {u"gone-bananas"_s, {
+            {u"1"_s, u"GOB"_s},
+        }},
+        {u"gp-explorer-3"_s, {
+            {u"1"_s, u"GPE3"_s},
+        }},
+        {u"H1Z1_1"_s, {
+            {u"1"_s, u"H1Z1"_s},
+        }},
+        {u"heavy-bullets_1"_s, {
+            {u"1"_s, u"HB"_s},
+        }},
+        {u"hello_neighbor_1"_s, {
+            {u"1"_s, u"HN"_s},
+        }},
+        {u"hornet"_s, {
+            {u"1"_s, u"HORN"_s},
+        }},
+        {u"hunt-crosses"_s, {
+            {u"1"_s, u"HUC"_s},
+        }},
+        {u"innerspace_1"_s, {
+            {u"1"_s, u"INNE"_s},
+        }},
+        {u"innerspace_2"_s, {
+            {u"1"_s, u"INNE2"_s},
+        }},
+        {u"jackbox-party-pack_1"_s, {
+            {u"1"_s, u"JPP"_s},
+        }},
+        {u"jeff-the-land-shark"_s, {
+            {u"1"_s, u"JELS"_s},
+        }},
+        {u"k4sen-con-2025"_s, {
+            {u"1"_s, u"KC25"_s},
+        }},
+        {u"kingdom-new-lands_1"_s, {
+            {u"1"_s, u"KNL"_s},
+        }},
+        {u"la-velada-iv"_s, {
+            {u"1"_s, u"LAVDOI"_s},
+        }},
+        {u"la-velada-v-badge"_s, {
+            {u"1"_s, u"LAVV"_s},
+        }},
+        {u"league-of-legends-mid-season-invitational-2025---grey"_s, {
+            {u"1"_s, u"LLMSI2"_s},
+        }},
+        {u"league-of-legends-mid-season-invitational-2025---purple"_s, {
+            {u"1"_s, u"LLMPU1"_s},
+        }},
+        {u"legendus"_s, {
+            {u"1"_s, u"LEGE"_s},
+        }},
+        {u"lol-worlds-2025"_s, {
+            {u"1"_s, u"LOW25"_s},
+        }},
+        {u"low"_s, {
+            {u"1"_s, u"LOW"_s},
+        }},
+        {u"marathon-reveal-runner"_s, {
+            {u"1"_s, u"MRR"_s},
+        }},
+        {u"mel"_s, {
+            {u"1"_s, u"MEL"_s},
+        }},
+        {u"minecraft-15th-anniversary-celebration"_s, {
+            {u"1"_s, u"M1AC"_s},
+        }},
+        {u"no_audio"_s, {
+            {u"1"_s, u"WAAU"_s},
+        }},
+        {u"no_video"_s, {
+            {u"1"_s, u"LO"_s},
+        }},
+        {u"okhlos_1"_s, {
+            {u"1"_s, u"OKHL"_s},
+        }},
+        {u"overwatch-league-insider_1"_s, {
+            {u"1"_s, u"OWAAP1"_s},
+        }},
+        {u"overwatch-league-insider_2018B"_s, {
+            {u"1"_s, u"OWA201"_s},
+        }},
+        {u"overwatch-league-insider_2019A"_s, {
+            {u"1"_s, u"OWAA2"_s},
+            {u"2"_s, u"OWA202"_s},
+        }},
+        {u"overwatch-league-insider_2019B"_s, {
+            {u"1"_s, u"OWAA3"_s},
+            {u"2"_s, u"OWAA4"_s},
+            {u"3"_s, u"OWA203"_s},
+            {u"4"_s, u"OWA204"_s},
+            {u"5"_s, u"OWA205"_s},
+        }},
+        {u"path-of-exile-2-badge"_s, {
+            {u"1"_s, u"CO"_s},
+        }},
+        {u"pokemon-legends-z-a-chikorita"_s, {
+            {u"1"_s, u"POMLZC"_s},
+        }},
+        {u"pokemon-legends-z-a-tepig"_s, {
+            {u"1"_s, u"POMLZT"_s},
+        }},
+        {u"pokemon-legends-z-a-totodile"_s, {
+            {u"1"_s, u"POM1"_s},
+        }},
+        {u"purple-pixel-heart---together-for-good-24"_s, {
+            {u"1"_s, u"PPHTG2"_s},
+        }},
+        {u"psychonauts_1"_s, {
+            {u"1"_s, u"PSYC"_s},
+        }},
+        {u"raiden-v-directors-cut_1"_s, {
+            {u"1"_s, u"RV"_s},
+        }},
+        {u"raider-icon-badge"_s, {
+            {u"1"_s, u"RI"_s},
+        }},
+        {u"rainbow-six-siege-x-10th-anniversary"_s, {
+            {u"1"_s, u"RSSX1A"_s},
+        }},
+        {u"raging-wolf-helm"_s, {
+            {u"1"_s, u"RWH"_s},
+        }},
+        {u"revedtv-stream-awards-2025"_s, {
+            {u"1"_s, u"RS25"_s},
+        }},
+        {u"rift_1"_s, {
+            {u"1"_s, u"RIFT"_s},
+        }},
+        {u"rplace-2023"_s, {
+            {u"1"_s, u"RP23C"_s},
+        }},
+        {u"ruby-pixel-heart---together-for-good-24"_s, {
+            {u"1"_s, u"RUPHTG"_s},
+        }},
+        {u"rustmas-2025"_s, {
+            {u"1"_s, u"R25"_s},
+        }},
+        {u"sajam-slam-badge"_s, {
+            {u"1"_s, u"SSB"_s},
+        }},
+        {u"samusoffer_beta"_s, {
+            {u"0"_s, u"BET"_s},
+        }},
+        {u"share-the-love"_s, {
+            {u"1"_s, u"SL"_s},
+        }},
+        {u"sonic-racing-crossworlds"_s, {
+            {u"1"_s, u"SR"_s},
+        }},
+        {u"speedons-5-badge"_s, {
+            {u"1"_s, u"SP5"_s},
+        }},
+        {u"starbound_1"_s, {
+            {u"1"_s, u"STAR"_s},
+        }},
+        {u"strafe_1"_s, {
+            {u"1"_s, u"STRA"_s},
+        }},
+        {u"streamer-awards-2024"_s, {
+            {u"1"_s, u"SA24"_s},
+        }},
+        {u"streamer-awards-tux"_s, {
+            {u"1"_s, u"SAT"_s},
+        }},
+        {u"stream-for-humanity-2-2025"_s, {
+            {u"1"_s, u"SH2"_s},
+        }},
+        {u"subtember-2024"_s, {
+            {u"1"_s, u"SU24"_s},
+        }},
+        {u"subtember-2025"_s, {
+            {u"1"_s, u"SU25"_s},
+        }},
+        {u"superhot_1"_s, {
+            {u"1"_s, u"SUPE"_s},
+        }},
+        {u"superultracombo-2023"_s, {
+            {u"1"_s, u"SUC23"_s},
+        }},
+        {u"support-a-streamer-ho26-badge"_s, {
+            {u"1"_s, u"SSH26"_s},
+        }},
+        {u"survival-cup-4"_s, {
+            {u"1"_s, u"SC4"_s},
+        }},
+        {u"tft-paris-open"_s, {
+            {u"1"_s, u"TFPO"_s},
+        }},
+        {u"the-first-descendant-badge"_s, {
+            {u"1"_s, u"FD"_s},
+        }},
+        {u"the-game-awards-2023"_s, {
+            {u"1"_s, u"GAA23"_s},
+        }},
+        {u"the-golden-predictor-of-the-game-awards-2023"_s, {
+            {u"1"_s, u"GPGA23"_s},
+        }},
+        {u"the-man-without-fear"_s, {
+            {u"1"_s, u"MAF"_s},
+        }},
+        {u"the-onryos-mask"_s, {
+            {u"1"_s, u"ONSM"_s},
+        }},
+        {u"the-surge_1"_s, {
+            {u"1"_s, u"SURG"_s},
+        }},
+        {u"the-surge_2"_s, {
+            {u"1"_s, u"SURG2"_s},
+        }},
+        {u"the-surge_3"_s, {
+            {u"1"_s, u"SURG3"_s},
+        }},
+        {u"this-war-of-mine_1"_s, {
+            {u"1"_s, u"THWM"_s},
+        }},
+        {u"titan-souls_1"_s, {
+            {u"1"_s, u"TS"_s},
+        }},
+        {u"together-for-good-25---good-badge"_s, {
+            {u"1"_s, u"TG25G"_s},
+        }},
+        {u"together-for-good-25---gooder-badge"_s, {
+            {u"1"_s, u"TG25GG"_s},
+        }},
+        {u"together-for-good-25---goodest-badge"_s, {
+            {u"1"_s, u"TG25G1"_s},
+        }},
+        {u"together-for-good-25---wicked-dub-badge"_s, {
+            {u"1"_s, u"TG25WD"_s},
+        }},
+        {u"total-war-anniversary"_s, {
+            {u"1"_s, u"TWA"_s},
+        }},
+        {u"touch-grass"_s, {
+            {u"1"_s, u"TG"_s},
+        }},
+        {u"treasure-adventure-world_1"_s, {
+            {u"1"_s, u"TAW"_s},
+        }},
+        {u"twitchcon2017"_s, {
+            {u"1"_s, u"TC17LB"_s},
+        }},
+        {u"twitchcon2018"_s, {
+            {u"1"_s, u"TC18SJ"_s},
+        }},
+        {u"twitchcon-2024---rotterdam"_s, {
+            {u"1"_s, u"TC24R"_s},
+        }},
+        {u"twitchcon-2024---san-diego"_s, {
+            {u"1"_s, u"TC24SD"_s},
+        }},
+        {u"twitchcon-2025---rotterdam"_s, {
+            {u"1"_s, u"TC25"_s},
+        }},
+        {u"twitchconAmsterdam2020"_s, {
+            {u"1"_s, u"T20A"_s},
+        }},
+        {u"twitchconEU2019"_s, {
+            {u"1"_s, u"TC19B"_s},
+        }},
+        {u"twitchconEU2022"_s, {
+            {u"1"_s, u"T22A"_s},
+        }},
+        {u"twitchconEU2023"_s, {
+            {u"1"_s, u"TC23P"_s},
+        }},
+        {u"twitchconNA2019"_s, {
+            {u"1"_s, u"TC19SD"_s},
+        }},
+        {u"twitchconNA2020"_s, {
+            {u"1"_s, u"T20NA"_s},
+        }},
+        {u"twitchconNA2022"_s, {
+            {u"1"_s, u"T22SD"_s},
+        }},
+        {u"twitchconNA2023"_s, {
+            {u"1"_s, u"TC23LV"_s},
+        }},
+        {u"twitchcon-referral-program-2025-bleedpurple"_s, {
+            {u"1"_s, u"TCRP25"_s},
+        }},
+        {u"twitchcon-referral-program-2025-chrome-star"_s, {
+            {u"1"_s, u"TCR1"_s},
+        }},
+        {u"twitch-dj"_s, {
+            {u"1"_s, u"TD"_s},
+        }},
+        {u"twitch-intern-2022"_s, {
+            {u"1"_s, u"TI22"_s},
+        }},
+        {u"twitch-intern-2023"_s, {
+            {u"1"_s, u"TI23"_s},
+        }},
+        {u"twitch-intern-2024"_s, {
+            {u"1"_s, u"TI24"_s},
+        }},
+        {u"twitch-recap-2023"_s, {
+            {u"1"_s, u"TR23"_s},
+        }},
+        {u"twitch-recap-2024"_s, {
+            {u"1"_s, u"TR24"_s},
+        }},
+        {u"twitch-recap-2025"_s, {
+            {u"1"_s, u"TR25"_s},
+        }},
+        {u"tyranny_1"_s, {
+            {u"1"_s, u"TYRA"_s},
+        }},
+        {u"ugly-sweater"_s, {
+            {u"1"_s, u"UGS"_s},
+        }},
+        {u"user-anniversary"_s, {
+            {u"1"_s, u"TWIT"_s},
+        }},
+        {u"vct-paris-2025"_s, {
+            {u"1"_s, u"VCP25"_s},
+        }},
+        {u"vga-champ-2017"_s, {
+            {u"1"_s, u"17VC"_s},
+        }},
+        {u"video-games-day"_s, {
+            {u"1"_s, u"VGD"_s},
+        }},
+        {u"zevent-2024"_s, {
+            {u"1"_s, u"Z24"_s},
+        }},
+        {u"zevent25"_s, {
+            {u"1"_s, u"ZE25"_s},
+        }},
+    };
+
+    auto setIt = explicitCatalog.find(set);
+    if (setIt == explicitCatalog.end())
+    {
+        return {};
+    }
+
+    auto versionIt = setIt->find(version);
+    if (versionIt != setIt->end())
+    {
+        return versionIt.value();
+    }
+
+    return {};
+}
+
+static QString badgeLogToken(const QString &set, const QString &version)
+{
+    return explicitBadgeToken(set, version);
+}
+
 // Build bracketed badge prefix from Twitch IRC tags.
 // Mapping:
 // [~] broadcaster
@@ -127,7 +794,8 @@ static QMap<QString, QString> parseBadgesTag(const QString &badgesTag)
 // [S12] subscriber months (badge-info subscriber/12)
 // [P] prime/premium
 // [U] turbo
-// [B] verified bot
+// [B] chat bot
+// [VB] verified bot
 // [b5000] bits tier (badges bits/5000)
 // [g25] sub-gifter tier (badges sub-gifter/25)
 // [R] artist-badge
@@ -185,7 +853,11 @@ static QString buildIrlBadgePrefixFromTags(const TagsT &tags)
     else if (badges.contains("moderator")) out << "[@]";
 
     // Identity / system
-    if (badges.contains("verified_bot")) out << "[B]";
+    if (badges.contains("partner"))      out << "[PA]";
+    if (badges.contains("ambassador"))   out << "[AM]";
+    if (badges.contains("bot-badge"))    out << "[B]";
+    if (badges.contains("verified_bot")) out << "[VB]";
+    if (badges.contains("twitchbot"))    out << "[A@]";
 
     // Perks
     if (badges.contains("vip"))          out << "[+]";
@@ -210,6 +882,42 @@ static QString buildIrlBadgePrefixFromTags(const TagsT &tags)
         const auto gifted = badges.value("sub-gifter");
         if (!gifted.isEmpty()) out << "[g" + gifted + "]";
         else                   out << "[g]";
+    }
+
+    static const QSet<QString> handledBadges{
+        u"admin"_s,
+        u"ambassador"_s,
+        u"artist-badge"_s,
+        u"bits"_s,
+        u"bot-badge"_s,
+        u"broadcaster"_s,
+        u"founder"_s,
+        u"global_mod"_s,
+        u"lead_moderator"_s,
+        u"moderator"_s,
+        u"partner"_s,
+        u"premium"_s,
+        u"staff"_s,
+        u"sub-gifter"_s,
+        u"subscriber"_s,
+        u"turbo"_s,
+        u"twitchbot"_s,
+        u"verified_bot"_s,
+        u"vip"_s,
+    };
+
+    for (auto it = badges.begin(); it != badges.end(); ++it)
+    {
+        if (handledBadges.contains(it.key()))
+        {
+            continue;
+        }
+
+        const auto token = badgeLogToken(it.key(), it.value());
+        if (!token.isEmpty())
+        {
+            out << "[" + token + "]";
+        }
     }
 
     return out.join("");

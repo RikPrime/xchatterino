@@ -56,6 +56,17 @@ QString generateDateString(const QDateTime &now)
     return now.toString("yyyy-MM-dd");
 }
 
+QString displayNameForLogs(const chatterino::MessagePtr &message)
+{
+    if (!message)
+    {
+        return {};
+    }
+
+    return message->displayName.isEmpty() ? message->loginName
+                                          : message->displayName;
+}
+
 }  // namespace
 
 namespace chatterino {
@@ -224,25 +235,27 @@ void LoggingChannel::addMessage(const MessagePtr &message,
     }
     else
     {
+        const QString displayName = displayNameForLogs(message);
+
         if (message->localizedName.isEmpty())
         {
-            messageText = message->loginName + ": " + message->messageText;
+            messageText = displayName + ": " + message->messageText;
         }
         else
         {
-            messageText = message->localizedName + " " + message->loginName +
+            messageText = message->localizedName + " " + displayName +
                           ": " + message->messageText;
         }
-		
+
         // Message format: [NEW][@][S12][b5000][g25] (#RRGGBB) <id#userID> Name: message
         const QString prefix = message->irlBadgePrefix.isEmpty()
                                    ? QString()
                                    : (message->irlBadgePrefix + " ");
 
         const QString namePart =
-            message->localizedName.isEmpty()
-                ? message->loginName
-                : (message->localizedName + " " + message->loginName);
+            message->localizedName.isEmpty() ? displayName
+                                             : (message->localizedName + " " +
+                                                displayName);
 
         QString extra;
         if (message->usernameColor.isValid())
@@ -268,13 +281,14 @@ void LoggingChannel::addMessage(const MessagePtr &message,
             QString rootMessageChatter;
             if (message->replyParent)
             {
-                rootMessageChatter = message->replyParent->loginName;
+                rootMessageChatter = displayNameForLogs(message->replyParent);
             }
             else
             {
                 // we actually want to use 'reply-parent-user-login' tag here,
                 // but it's not worth storing just for this edge case
-                rootMessageChatter = message->replyThread->root()->loginName;
+                rootMessageChatter =
+                    displayNameForLogs(message->replyThread->root());
             }
             messageText.insert(colonIndex + 1, " @" + rootMessageChatter);
         }
